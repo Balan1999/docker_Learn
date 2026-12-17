@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>XOXO Game</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; display: grid; place-items: center;
+    background: #0f172a; color: #e2e8f0; font-family: system-ui, sans-serif;
+  }
+  .game { width: min(92vw, 380px); text-align: center; }
+  h1 { letter-spacing: 8px; margin: 0 0 16px; }
+  select, button { font: inherit; cursor: pointer; }
+  select, .btn {
+    background: #1e293b; color: inherit; border: 1px solid #334155;
+    border-radius: 10px; padding: 10px 14px;
+  }
+  .scores { display: flex; justify-content: space-between; margin: 18px 0; }
+  #status { min-height: 28px; font-size: 20px; margin-bottom: 14px; }
+  .board { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .cell {
+    aspect-ratio: 1; min-width: 0; border: none; border-radius: 16px;
+    background: #1e293b; font-size: 56px; font-weight: 700; transition: .2s;
+  }
+  .cell:hover { background: #273549; }
+  .cell.X { color: #38bdf8; }
+  .cell.O { color: #f472b6; }
+  .cell.win { background: #14532d; transform: scale(1.05); }
+  .actions { display: flex; gap: 10px; justify-content: center; margin-top: 20px; }
+</style>
+</head>
+<body>
+<div class="game">
+  <h1>XOXO</h1>
+  <select id="mode" aria-label="Game mode">
+    <option value="pvp">2 Players</option>
+    <option value="easy">vs Computer (Easy)</option>
+    <option value="hard">vs Computer (Hard)</option>
+  </select>
+  <div class="scores">
+    <span>X: <b id="sX">0</b></span>
+    <span>Draws: <b id="sD">0</b></span>
+    <span>O: <b id="sO">0</b></span>
+  </div>
+  <div id="status" aria-live="polite"></div>
+  <div class="board" id="board"></div>
+  <div class="actions">
+    <button class="btn" id="restart">New Round</button>
+    <button class="btn" id="reset">Reset Scores</button>
+  </div>
+</div>
+
+<script>
+  const LINES = [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+  const $ = id => document.getElementById(id);
+  let cells, turn, over, timer, scores = { X: 0, O: 0, D: 0 };
+
+  const winLine = b => LINES.find(([a, c, d]) => b[a] && b[a] === b[c] && b[a] === b[d]);
+  const empty = b => b.flatMap((v, i) => v ? [] : [i]);
+
+  const btns = Array.from({ length: 9 }, (_, i) => {
+    const el = document.createElement('button');
+    el.onclick = () => {
+      if ($('mode').value !== 'pvp' && turn === 'O') return;
+      play(i);
+    };
+    $('board').appendChild(el);
+    return el;
+  });
+
+  function render() {
+    btns.forEach((el, i) => {
+      el.className = 'cell ' + cells[i];
+      el.textContent = cells[i];
+      el.setAttribute('aria-label', `Cell ${i + 1} ${cells[i] || 'empty'}`);
+    });
+    for (const k in scores) $('s' + k).textContent = scores[k];
+  }
+
+  function play(i) {
+    if (over || cells[i]) return;
+    cells[i] = turn;
+    render();
+    const line = winLine(cells);
+    if (line) {
+      over = true;
+      scores[turn]++;
+      render();
+      line.forEach(j => btns[j].classList.add('win'));
+      $('status').textContent = `🎉 ${turn} wins!`;
+    } else if (!empty(cells).length) {
+      over = true;
+      scores.D++;
+      render();
+      $('status').textContent = "🤝 It's a draw!";
+    } else {
+      turn = turn === 'X' ? 'O' : 'X';
+      $('status').textContent = `${turn}'s turn`;
+      if (turn === 'O' && $('mode').value !== 'pvp') timer = setTimeout(cpu, 450);
+    }
+  }
+
+  function minimax(b, p) {
+    const line = winLine(b);
+    if (line) return b[line[0]] === 'O' ? 1 : -1;
+    const free = empty(b);
+    if (!free.length) return 0;
+    const results = free.map(i => {
+      b[i] = p;
+      const s = minimax(b, p === 'X' ? 'O' : 'X');
+      b[i] = '';
+      return s;
+    });
+    return p === 'O' ? Math.max(...results) : Math.min(...results);
+  }
+
+  function cpu() {
+    const free = empty(cells);
+    let move = free[Math.floor(Math.random() * free.length)];
+    if ($('mode').value === 'hard') {
+      let best = -2;
+      for (const i of free) {
+        const b = [...cells];
+        b[i] = 'O';
+        const s = minimax(b, 'X');
+        if (s > best) { best = s; move = i; }
+      }
+    }
+    play(move);
+  }
+
+  function newRound() {
+    clearTimeout(timer);
+    cells = Array(9).fill('');
+    turn = 'X';
+    over = false;
+    $('status').textContent = "X's turn";
+    render();
+  }
+
+  function resetAll() {
+    scores = { X: 0, O: 0, D: 0 };
+    newRound();
+  }
+
+  $('restart').onclick = newRound;
+  $('reset').onclick = resetAll;
+  $('mode').onchange = resetAll;
+  newRound();
+</script>
+</body>
+</html>
